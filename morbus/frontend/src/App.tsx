@@ -5,28 +5,67 @@ import { RegisterBrowser } from './RegisterBrowser';
 import { AddDeviceModal } from './AddDeviceModal';
 import { useToast } from './ToastContext';
 
+const hasPollResults = (data: Record<string, any> | null | undefined): boolean => {
+  if (!data) return false;
+  return Object.values(data).some((groupResults: any) => groupResults && Object.keys(groupResults).length > 0);
+};
+
+type WatchListItem = {
+  id: string;
+  groupId: string;
+  groupName: string;
+  definitionId: string;
+  register: number;
+  modbusTable: number;
+};
+
+const watchItemId = (groupId: string, definitionId: string) => `${groupId}:${definitionId}`;
+
+const modbusReferencePrefix = (modbusTable: number): number => {
+  switch (modbusTable) {
+    case 0:
+      return 0;
+    case 1:
+      return 100000;
+    case 4:
+      return 300000;
+    case 3:
+    default:
+      return 400000;
+  }
+};
+
+const formatModbusReference = (modbusTable: number, register: number): string => {
+  return String(modbusReferencePrefix(modbusTable) + register).padStart(6, '0');
+};
+
 export default function App() {
   const [modbusData, setModbusData] = useState<any>(null);
   const [deviceStatus, setDeviceStatus] = useState<"Connected" | "Offline" | "Error">("Offline");
   const [lastError, setLastError] = useState<string>("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("device_manager");
-  const [watchList, setWatchList] = useState<string[]>([]);
+  const [watchList, setWatchList] = useState<WatchListItem[]>([]);
   const [activeDeviceID, setActiveDeviceID] = useState<string | undefined>(undefined);
   const [configRevision, setConfigRevision] = useState(0);
   const { addToast } = useToast();
 
-  const toggleWatch = (groupId: string, definitionId: string) => {
-    const id = `${groupId}:${definitionId}`;
-    setWatchList(prev => prev.includes(id) ? prev.filter(r => r !== id) : [...prev, id]);
+  const toggleWatch = (groupId: string, definitionId: string, groupName = groupId, register = 0, modbusTable = 3) => {
+    const id = watchItemId(groupId, definitionId);
+    setWatchList(prev => prev.some(item => item.id === id)
+      ? prev.filter(item => item.id !== id)
+      : [...prev, { id, groupId, groupName, definitionId, register, modbusTable }]
+    );
   };
 
   useEffect(() => {
     const cancelData = EventsOn("modbusData", (eventData: any) => {
       // Don't log every single poll payload to avoid console spam
       setModbusData(eventData.data);
-      setDeviceStatus("Connected");
-      setLastError("");
+      if (hasPollResults(eventData.data)) {
+        setDeviceStatus("Connected");
+        setLastError("");
+      }
     });
 
     const cancelError = EventsOn("modbusError", (errData: any) => {
@@ -58,7 +97,10 @@ export default function App() {
 
   const handleSaveConfig = async () => {
     try {
-      await SaveConfig();
+      const result = await SaveConfig();
+      if (!result || result.saved === false) {
+        return;
+      }
       addToast('Configuration saved successfully', 'success');
     } catch (err) {
       console.error('Failed to save configuration:', err);
@@ -258,7 +300,7 @@ export default function App() {
                   key={`${activeDeviceID ?? 'no-device'}:${configRevision}`}
                   data={modbusData || {}} 
                   deviceID={activeDeviceID}
-                  watchList={watchList} 
+                  watchList={watchList.map(item => item.id)} 
                   onToggleWatch={toggleWatch} 
                 />
               )}
@@ -340,8 +382,8 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody className="text-sm font-data-mono">
-                          {watchList.map(watchId => {
-                            const [groupId, definitionId] = watchId.split(':');
+                          {watchList.map(watchItem => {
+                            const { groupId, groupName, definitionId, register, modbusTable } = watchItem;
                             const pollResult = modbusData && modbusData[groupId] ? modbusData[groupId][definitionId] : null;
                             
                             let displayVal = "--";
@@ -354,15 +396,15 @@ export default function App() {
                             }
 
                             return (
-                              <tr key={watchId} className="border-b border-outline-variant hover:bg-surface-container-lowest">
+                              <tr key={watchItem.id} className="border-b border-outline-variant hover:bg-surface-container-lowest">
                                 <td className="px-4 py-2.5">
                                   <button onClick={() => toggleWatch(groupId, definitionId)} className="text-primary hover:text-error transition-colors flex items-center justify-center" title="Remove from Watch List">
                                     <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
                                   </button>
                                 </td>
                                 <td className="px-4 py-2.5 text-on-surface font-body-sm truncate max-w-[100px]" title={activeDeviceID}>{activeDeviceID?.split('_')[0] || 'Unknown'}</td>
-                                <td className="px-4 py-2.5 text-on-surface font-body-sm">{groupId}</td>
-                                <td className="px-4 py-2.5 text-secondary">{definitionId}</td>
+                                <td className="px-4 py-2.5 text-on-surface font-body-sm">{groupName || groupId}</td>
+                                <td className="px-4 py-2.5 text-secondary">{formatModbusReference(modbusTable, register)}</td>
                                 <td className="px-4 py-2.5 font-bold text-primary">{displayVal}</td>
                               </tr>
                             );

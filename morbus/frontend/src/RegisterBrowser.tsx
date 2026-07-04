@@ -8,7 +8,7 @@ interface RegisterBrowserProps {
     data: Record<string, any>;
     deviceID?: string;
     watchList?: string[];
-    onToggleWatch?: (groupId: string, definitionId: string) => void;
+    onToggleWatch?: (groupId: string, definitionId: string, groupName?: string, register?: number, modbusTable?: number) => void;
 }
 
 export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID = "dev1", watchList = [], onToggleWatch }) => {
@@ -380,7 +380,11 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
                                             <input aria-label={`Select ${def.name}`} type="checkbox" checked={selectedDefinitionIds.includes(def.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setSelectedDefinitionIds(prev => e.target.checked ? [...prev, def.id] : prev.filter(id => id !== def.id))} />
                                             {onToggleWatch && (
                                                 <button 
-                                                    onClick={(e) => { e.stopPropagation(); onToggleWatch(selectedGroupId!, def.id); }}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        const group = groupsFor(deviceConfig).find((candidate: any) => candidate.id === selectedGroupId || candidate.name === selectedGroupId);
+                                                        onToggleWatch(selectedGroupId!, def.id, group?.name || selectedGroupId!, def.register, group?.modbus_table);
+                                                    }}
                                                     className="text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
                                                     title={watchList?.includes(watchId) ? "Remove from Watch List" : "Add to Watch List"}
                                                 >

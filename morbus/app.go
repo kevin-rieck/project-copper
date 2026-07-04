@@ -19,6 +19,10 @@ type App struct {
 	loadFileDialog func() (string, error)
 }
 
+type ConfigSaveResult struct {
+	Saved bool `json:"saved"`
+}
+
 type ConfigLoadResult struct {
 	Loaded         bool     `json:"loaded"`
 	ActiveDeviceID string   `json:"activeDeviceID"`
@@ -81,15 +85,18 @@ func (a *App) AddConnection(id string, uri string) error {
 }
 
 // SaveConfig prompts for a target JSON file and saves the current Modbus project layout.
-func (a *App) SaveConfig() error {
+func (a *App) SaveConfig() (*ConfigSaveResult, error) {
 	path, err := a.saveFileDialog()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if path == "" {
-		return nil
+		return &ConfigSaveResult{Saved: false}, nil
 	}
-	return a.Engine.SaveConfig(path)
+	if err := a.Engine.SaveConfig(path); err != nil {
+		return nil, err
+	}
+	return &ConfigSaveResult{Saved: true}, nil
 }
 
 // LoadConfig prompts for a JSON project file, loads it, and restarts polling.

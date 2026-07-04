@@ -35,7 +35,7 @@ export function LoadConfig():Promise<main.ConfigLoadResult>;
 
 export function MoveRegisterDefinitions(arg1:engine.MoveRegisterDefinitionsRequest):Promise<engine.Device>;
 
-export function SaveConfig():Promise<void>;
+export function SaveConfig():Promise<main.ConfigSaveResult>;
 
 export function StartPolling():Promise<void>;
 

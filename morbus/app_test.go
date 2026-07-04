@@ -129,6 +129,22 @@ func TestAppAddDeviceWithDefaults(t *testing.T) {
 	}
 }
 
+func TestAppSaveConfigReturnsNotSavedWhenTheFileDialogIsCancelled(t *testing.T) {
+	app := NewApp()
+	app.startup(context.Background())
+	app.saveFileDialog = func() (string, error) {
+		return "", nil
+	}
+
+	result, err := app.SaveConfig()
+	if err != nil {
+		t.Fatalf("SaveConfig failed: %v", err)
+	}
+	if result == nil || result.Saved {
+		t.Fatalf("expected cancelled save to return Saved=false, got %+v", result)
+	}
+}
+
 func TestAppSaveConfigPromptsForAJsonFileAndWritesTheCurrentProject(t *testing.T) {
 	uri := "tcp://127.0.0.1:55604"
 	startAppTestServer(t, uri)
@@ -145,8 +161,12 @@ func TestAppSaveConfigPromptsForAJsonFileAndWritesTheCurrentProject(t *testing.T
 		t.Fatalf("AddDeviceWithDefaults failed: %v", err)
 	}
 
-	if err := app.SaveConfig(); err != nil {
+	result, err := app.SaveConfig()
+	if err != nil {
 		t.Fatalf("SaveConfig failed: %v", err)
+	}
+	if result == nil || !result.Saved {
+		t.Fatalf("expected completed save to return Saved=true, got %+v", result)
 	}
 
 	data, err := os.ReadFile(targetPath)

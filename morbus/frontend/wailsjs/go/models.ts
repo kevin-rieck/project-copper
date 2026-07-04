@@ -337,6 +337,18 @@ export namespace main {
 	        this.deviceIDs = source["deviceIDs"];
 	    }
 	}
+	export class ConfigSaveResult {
+	    saved: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConfigSaveResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.saved = source["saved"];
+	    }
+	}
 
 }
 
