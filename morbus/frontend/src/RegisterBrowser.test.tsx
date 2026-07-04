@@ -46,6 +46,18 @@ describe('RegisterBrowser Component', () => {
         });
     });
 
+    it('keeps the data-points toolbar responsive instead of cramming into a fixed-height row', async () => {
+        render(<RegisterBrowser data={{}} deviceID="dev1" />);
+
+        const toolbar = await screen.findByTestId('register-browser-data-toolbar');
+        const toolbarClasses = toolbar.className.split(/\s+/);
+        expect(toolbarClasses).toContain('min-h-12');
+        expect(toolbarClasses).toContain('flex-wrap');
+        expect(toolbarClasses).not.toContain('h-12');
+
+        expect(screen.getByTestId('register-browser-data-pane').className.split(/\s+/)).toContain('min-w-0');
+    });
+
     it('displays live data values passed from the engine', async () => {
         render(<RegisterBrowser data={{ group1: { 0: { value: 1234, raw: [1234] }, 1: { value: 1234, raw: [17562, 16384] } } }} deviceID="dev1" />);
         
@@ -143,7 +155,37 @@ describe('RegisterBrowser Component', () => {
         await userEvent.clear(screen.getByLabelText('Bulk name pattern'));
         await userEvent.type(screen.getByLabelText('Bulk name pattern'), 'Point');
         await userEvent.click(screen.getByRole('button', { name: /Commit Bulk Add/i }));
-        expect(AppBindings.BulkCreateRegisterDefinitions).toHaveBeenCalledWith(expect.objectContaining({ device_id: 'dev1', group_id: 'group1', start_register: 10, quantity: 3, data_type: 'uint16', name_pattern: 'Point' }));
+        expect(AppBindings.BulkCreateRegisterDefinitions).toHaveBeenCalledWith(expect.objectContaining({ device_id: 'dev1', group_id: 'group1', start_register: 10, quantity: 3, data_type: 'uint16', count: 1, byte_order: '', name_pattern: 'Point' }));
+    });
+
+    it('can bulk add float32 definitions with the correct register span and byte order', async () => {
+        render(<RegisterBrowser data={{}} deviceID="dev1" />);
+        await waitFor(() => expect(screen.getByRole('button', { name: /Bulk Add/i })).toBeInTheDocument());
+        await userEvent.click(screen.getByRole('button', { name: /Bulk Add/i }));
+        await userEvent.selectOptions(screen.getByRole('combobox', { name: /Bulk data type/i }), 'float32');
+        await userEvent.type(screen.getByLabelText('Bulk start address'), '10');
+        await userEvent.type(screen.getByLabelText('Bulk quantity'), '2');
+        await userEvent.click(screen.getByRole('button', { name: /Commit Bulk Add/i }));
+        expect(AppBindings.BulkCreateRegisterDefinitions).toHaveBeenCalledWith(expect.objectContaining({ data_type: 'float32', count: 2, byte_order: 'ABCD' }));
+    });
+
+    it('limits bulk add to bool definitions for coil groups', async () => {
+        (AppBindings.GetDeviceConfig as any).mockResolvedValue({
+            id: 'dev1',
+            groups: {
+                group1: { id: 'group1', name: 'Coils', modbus_table: 0, definitions: [] }
+            }
+        });
+
+        render(<RegisterBrowser data={{}} deviceID="dev1" />);
+        await waitFor(() => expect(screen.getByRole('button', { name: /Bulk Add/i })).toBeInTheDocument());
+        await userEvent.click(screen.getByRole('button', { name: /Bulk Add/i }));
+        expect(screen.getByRole('option', { name: 'Bool' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'UInt16' })).not.toBeInTheDocument();
+        await userEvent.type(screen.getByLabelText('Bulk start address'), '5');
+        await userEvent.type(screen.getByLabelText('Bulk quantity'), '3');
+        await userEvent.click(screen.getByRole('button', { name: /Commit Bulk Add/i }));
+        expect(AppBindings.BulkCreateRegisterDefinitions).toHaveBeenCalledWith(expect.objectContaining({ data_type: 'bool', count: 1, byte_order: '' }));
     });
 
     it('surfaces backend validation errors when a register definition cannot be added', async () => {

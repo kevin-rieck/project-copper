@@ -29,6 +29,7 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
     const [bulkStart, setBulkStart] = useState('');
     const [bulkQuantity, setBulkQuantity] = useState('');
     const [bulkNamePattern, setBulkNamePattern] = useState('Register {address}');
+    const [bulkDataType, setBulkDataType] = useState('uint16');
 
     const modbusTableLabels: Record<number, string> = {
         0: 'Coils (0x)',
@@ -41,6 +42,30 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
         if (!config?.groups) return [];
         return Array.isArray(config.groups) ? config.groups : Object.values(config.groups);
     };
+
+    const dataTypeOptionsForGroup = (group: any): Array<{ value: string; label: string }> => {
+        if (group?.modbus_table === 0 || group?.modbus_table === 1) {
+            return [{ value: 'bool', label: 'Bool' }];
+        }
+        return [
+            { value: 'uint16', label: 'UInt16' },
+            { value: 'float32', label: 'Float32' },
+        ];
+    };
+
+    const countForDataType = (dataType: string) => dataType === 'float32' ? 2 : 1;
+    const byteOrderForDataType = (dataType: string) => dataType === 'float32' ? 'ABCD' : '';
+
+    const selectedGroup = deviceConfig && selectedGroupId
+        ? groupsFor(deviceConfig).find((candidate: any) => candidate.id === selectedGroupId || candidate.name === selectedGroupId)
+        : null;
+    const bulkDataTypeOptions = dataTypeOptionsForGroup(selectedGroup);
+
+    React.useEffect(() => {
+        if (bulkDataTypeOptions.length > 0 && !bulkDataTypeOptions.some(option => option.value === bulkDataType)) {
+            setBulkDataType(bulkDataTypeOptions[0].value);
+        }
+    }, [selectedGroupId, deviceConfig, bulkDataTypeOptions, bulkDataType]);
 
     const loadConfig = async () => {
         try {
@@ -76,8 +101,8 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
         try {
             if (!newDefAddress || !selectedGroupId) return;
             const addr = parseInt(newDefAddress, 10);
-            const count = newDefType === 'float32' ? 2 : 1;
-            await CreateRegisterDefinition({ device_id: deviceID, group_id: selectedGroupId, name: `Register ${addr}`, register: addr, count, data_type: newDefType, byte_order: newDefType === 'float32' ? 'ABCD' : '' } as any);
+            const count = countForDataType(newDefType);
+            await CreateRegisterDefinition({ device_id: deviceID, group_id: selectedGroupId, name: `Register ${addr}`, register: addr, count, data_type: newDefType, byte_order: byteOrderForDataType(newDefType) } as any);
             setShowAddDef(false);
             setNewDefAddress('');
             await loadConfig();
@@ -91,12 +116,9 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
     let definitions: any[] = [];
     let groupName = "Unknown";
     
-    if (deviceConfig && selectedGroupId) {
-        const group = groupsFor(deviceConfig).find((candidate: any) => candidate.id === selectedGroupId || candidate.name === selectedGroupId);
-        if (group) {
-            definitions = group.definitions || [];
-            groupName = group.name || group.id;
-        }
+    if (selectedGroup) {
+        definitions = selectedGroup.definitions || [];
+        groupName = selectedGroup.name || selectedGroup.id;
     }
 
     const displayDefinitions: any[] = definitions.map(d => ({
@@ -140,7 +162,7 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
     const handleBulkAdd = async () => {
         if (!selectedGroupId) return;
         try {
-            await BulkCreateRegisterDefinitions({ device_id: deviceID, group_id: selectedGroupId, start_register: parseInt(bulkStart, 10), quantity: parseInt(bulkQuantity, 10), data_type: newDefType, name_pattern: bulkNamePattern } as any);
+            await BulkCreateRegisterDefinitions({ device_id: deviceID, group_id: selectedGroupId, start_register: parseInt(bulkStart, 10), quantity: parseInt(bulkQuantity, 10), data_type: bulkDataType, count: countForDataType(bulkDataType), byte_order: byteOrderForDataType(bulkDataType), name_pattern: bulkNamePattern } as any);
             setShowBulkAdd(false);
             setBulkStart('');
             setBulkQuantity('');
@@ -155,7 +177,7 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
         const dataType = window.prompt('Bulk data type (bool, uint16, float32)', newDefType);
         if (!dataType) return;
         try {
-            await BulkEditRegisterDefinitions({ device_id: deviceID, group_id: selectedGroupId, definition_ids: selectedDefinitionIds, data_type: dataType, count: dataType === 'float32' ? 2 : 1, byte_order: dataType === 'float32' ? 'ABCD' : '' } as any);
+            await BulkEditRegisterDefinitions({ device_id: deviceID, group_id: selectedGroupId, definition_ids: selectedDefinitionIds, data_type: dataType, count: countForDataType(dataType), byte_order: byteOrderForDataType(dataType) } as any);
             await loadConfig();
         } catch (err) {
             alert(`Failed to bulk edit: ${err}`);
@@ -279,12 +301,12 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
             </aside>
 
             {/* Middle Pane: Data Table */}
-            <section className="flex-1 flex flex-col h-full overflow-hidden bg-background">
-                <div className="h-12 border-b border-outline-variant bg-surface flex items-center justify-between px-4 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <span className="text-label-caps font-label-caps text-on-surface">Data Points: {groupName}</span>
+            <section data-testid="register-browser-data-pane" className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-background">
+                <div data-testid="register-browser-data-toolbar" className="min-h-12 border-b border-outline-variant bg-surface flex flex-wrap items-center justify-between gap-2 px-4 py-2 shrink-0">
+                    <div className="min-w-0 flex items-center gap-3">
+                        <span className="text-label-caps font-label-caps text-on-surface truncate">Data Points: {groupName}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                         <button onClick={handleBulkDelete} disabled={selectedDefinitionIds.length === 0} className="border border-outline-variant text-xs px-3 py-1.5 rounded disabled:opacity-50">Bulk Delete</button>
                         <button onClick={handleBulkEdit} disabled={selectedDefinitionIds.length === 0} className="border border-outline-variant text-xs px-3 py-1.5 rounded disabled:opacity-50">Bulk Edit</button>
                         <button onClick={handleMoveSelected} disabled={selectedDefinitionIds.length === 0 || sameTableTargets.length === 0} className="border border-outline-variant text-xs px-3 py-1.5 rounded disabled:opacity-50">Move</button>
@@ -330,14 +352,17 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
                         <span className="text-xs text-on-surface-variant">Bulk add preview: {bulkQuantity || 0} data point(s)</span>
                         <input aria-label="Bulk start address" placeholder="Start" value={bulkStart} onChange={(e) => setBulkStart(e.target.value)} className="w-20 bg-background border border-outline-variant rounded px-2 py-1 text-sm" />
                         <input aria-label="Bulk quantity" placeholder="Qty" value={bulkQuantity} onChange={(e) => setBulkQuantity(e.target.value)} className="w-20 bg-background border border-outline-variant rounded px-2 py-1 text-sm" />
+                        <select aria-label="Bulk data type" value={bulkDataType} onChange={(e) => setBulkDataType(e.target.value)} className="bg-background border border-outline-variant rounded px-2 py-1 text-sm">
+                            {bulkDataTypeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                        </select>
                         <input aria-label="Bulk name pattern" placeholder="Register {address}" value={bulkNamePattern} onChange={(e) => setBulkNamePattern(e.target.value)} className="w-44 bg-background border border-outline-variant rounded px-2 py-1 text-sm" />
                         <button onClick={handleBulkAdd} className="bg-primary text-on-primary text-xs font-bold px-3 py-1.5 rounded">Commit Bulk Add</button>
                         <button onClick={() => setShowBulkAdd(false)} className="border border-outline-variant text-xs px-3 py-1.5 rounded">Cancel</button>
                     </div>
                 )}
                 <p className="px-4 py-2 text-xs text-on-surface-variant border-b border-outline-variant">Protocol offsets are 0-based, not 40001-style references.</p>
-                <div className="flex-1 overflow-auto">
-                    <table className="w-full text-left border-collapse whitespace-nowrap">
+                <div className="flex-1 min-w-0 overflow-auto">
+                    <table className="min-w-full text-left border-collapse whitespace-nowrap">
                         <thead className="sticky top-0 bg-surface-container z-10 border-b border-outline-variant shadow-sm text-label-caps font-label-caps text-on-surface-variant uppercase">
                             <tr>
                                 <th className="px-4 py-2 font-normal w-10"><input aria-label="Select all data points" type="checkbox" checked={allSelected} onChange={(e) => setSelectedDefinitionIds(e.target.checked ? displayDefinitions.map(def => def.id) : [])} /></th>
@@ -380,11 +405,7 @@ export const RegisterBrowser: React.FC<RegisterBrowserProps> = ({ data, deviceID
                                             <input aria-label={`Select ${def.name}`} type="checkbox" checked={selectedDefinitionIds.includes(def.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setSelectedDefinitionIds(prev => e.target.checked ? [...prev, def.id] : prev.filter(id => id !== def.id))} />
                                             {onToggleWatch && (
                                                 <button 
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        const group = groupsFor(deviceConfig).find((candidate: any) => candidate.id === selectedGroupId || candidate.name === selectedGroupId);
-                                                        onToggleWatch(selectedGroupId!, def.id, group?.name || selectedGroupId!, def.register, group?.modbus_table);
-                                                    }}
+                                                    onClick={(e) => { e.stopPropagation(); onToggleWatch(selectedGroupId!, def.id, selectedGroup?.name || selectedGroupId!, def.register, selectedGroup?.modbus_table); }}
                                                     className="text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
                                                     title={watchList?.includes(watchId) ? "Remove from Watch List" : "Add to Watch List"}
                                                 >
