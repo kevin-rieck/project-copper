@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/simonvetter/modbus v1.6.4
-	github.com/wailsapp/wails/v2 v2.12.0
+	github.com/wailsapp/wails/v2 v2.13.0
 )
 
 require (
